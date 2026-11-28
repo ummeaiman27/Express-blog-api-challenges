@@ -1,9 +1,8 @@
-const posts = require("../data/posts");
 const comments = require("../data/comments");
+const posts = require("../data/posts");
 
 const addComment = (req, res) => {
   const postId = Number(req.params.id);
-
   const post = posts.find(post => post.id === postId);
 
   if (!post) {
@@ -29,8 +28,73 @@ const addComment = (req, res) => {
   };
 
   comments.push(newComment);
-
   res.status(201).json(newComment);
 };
 
-module.exports = { addComment };
+const getAllComments = (req, res) => {
+  const commentsWithPostTitles = comments.map(comment => {
+    const post = posts.find(post => post.id === comment.postId);
+
+    return {
+      ...comment,
+      postTitle: post ? post.title : null
+    };
+  });
+
+  res.status(200).json({
+    success: true,
+    count: commentsWithPostTitles.length,
+    data: commentsWithPostTitles
+  });
+};
+
+const updateComment = (req, res) => {
+  const commentId = Number(req.params.id);
+  const { comment: updatedText } = req.body;
+
+  const existingComment = comments.find(
+    comment => comment.id === commentId
+  );
+
+  if (!existingComment) {
+    return res.status(404).json({ message: "Comment not found" });
+  }
+
+  if (typeof updatedText !== "string" || !updatedText.trim()) {
+    return res.status(400).json({ message: "Comment text is required" });
+  }
+
+  existingComment.comment = updatedText;
+
+  res.status(200).json({
+    success: true,
+    message: "Comment updated successfully",
+    data: existingComment
+  });
+};
+
+const deleteComment = (req, res) => {
+  const commentId = Number(req.params.id);
+
+  const commentIndex = comments.findIndex(
+    comment => comment.id === commentId
+  );
+
+  if (commentIndex === -1) {
+    return res.status(404).json({ message: "Comment not found" });
+  }
+
+  comments.splice(commentIndex, 1);
+
+  res.status(200).json({
+    success: true,
+    message: "Comment deleted successfully"
+  });
+};
+
+module.exports = {
+  addComment,
+  getAllComments,
+  updateComment,
+  deleteComment
+};

@@ -1,16 +1,14 @@
+
 const posts = require("../data/posts");
 const comments = require("../data/comments");
+
 const getAllPosts = (req, res) => {
   const publishedPosts = posts.filter(post => post.published === true);
-
   res.status(200).json(publishedPosts);
 };
 
-
-
 const getPostById = (req, res) => {
   const id = Number(req.params.id);
-
   const post = posts.find(post => post.id === id);
 
   if (!post) {
@@ -44,13 +42,11 @@ const createPost = (req, res) => {
   };
 
   posts.push(newPost);
-
   res.status(201).json(newPost);
 };
 
 const updatePost = (req, res) => {
   const id = Number(req.params.id);
-
   const post = posts.find(post => post.id === id);
 
   if (!post) {
@@ -68,8 +64,8 @@ const updatePost = (req, res) => {
   }
 
   if (
-    (title !== undefined && !title.trim()) ||
-    (content !== undefined && !content.trim()) ||
+    (title !== undefined && (typeof title !== "string" || !title.trim())) ||
+    (content !== undefined && (typeof content !== "string" || !content.trim())) ||
     (published !== undefined && typeof published !== "boolean")
   ) {
     return res.status(400).json({ message: "Invalid data" });
@@ -84,7 +80,6 @@ const updatePost = (req, res) => {
 
 const deletePost = (req, res) => {
   const id = Number(req.params.id);
-
   const postIndex = posts.findIndex(post => post.id === id);
 
   if (postIndex === -1) {
@@ -97,16 +92,93 @@ const deletePost = (req, res) => {
     comment => comment.postId !== id
   );
 
-  comments.length = 0;
-  comments.push(...remainingComments);
+  comments.splice(0, comments.length, ...remainingComments);
 
   res.status(200).json({
     message: "Post and its comments deleted successfully"
   });
 };
 
-module.exports = { getAllPosts,
-   getPostById,
-    createPost,
-     updatePost,
-    deletePost };
+const togglePublish = (req, res) => {
+  const postId = Number(req.params.id);
+  const post = posts.find(post => post.id === postId);
+
+  if (!post) {
+    return res.status(404).json({
+      success: false,
+      message: "Post not found"
+    });
+  }
+
+  post.published = !post.published;
+
+  res.status(200).json({
+    success: true,
+    message: "Post publication status updated",
+    data: post
+  });
+};
+
+const bulkDeletePosts = (req, res) => {
+  const { postIds } = req.body;
+
+  if (
+    !Array.isArray(postIds) ||
+    postIds.length === 0 ||
+    postIds.some(id => !Number.isInteger(Number(id)) || Number(id) <= 0)
+  ) {
+    return res.status(400).json({
+      success: false,
+      message: "Please provide valid post IDs"
+    });
+  }
+
+  const idsToDelete = postIds.map(Number);
+
+  const deletedPosts = posts.filter(post =>
+    idsToDelete.includes(post.id)
+  );
+
+  if (
+    deletedPosts.length !== new Set(idsToDelete).size
+  ) {
+    return res.status(400).json({
+      success: false,
+      message: "One or more post IDs are invalid"
+    });
+  }
+
+  const deletedPostIds = deletedPosts.map(post => post.id);
+
+  const deletedComments = comments.filter(comment =>
+    deletedPostIds.includes(comment.postId)
+  );
+
+  const remainingPosts = posts.filter(post =>
+    !deletedPostIds.includes(post.id)
+  );
+
+  const remainingComments = comments.filter(comment =>
+    !deletedPostIds.includes(comment.postId)
+  );
+
+  posts.splice(0, posts.length, ...remainingPosts);
+  comments.splice(0, comments.length, ...remainingComments);
+
+  res.status(200).json({
+    success: true,
+    message: "Posts and related comments deleted successfully",
+    deletedPosts: deletedPosts.length,
+    deletedComments: deletedComments.length
+  });
+};
+
+module.exports = {
+  getAllPosts,
+  getPostById,
+  createPost,
+  updatePost,
+  deletePost,
+  togglePublish,
+  bulkDeletePosts
+};
