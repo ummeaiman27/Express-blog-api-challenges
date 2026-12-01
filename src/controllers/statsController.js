@@ -1,28 +1,36 @@
-const posts = require("../data/posts");
-const comments = require("../data/comments");
 
-const getStats = (req, res) => {
-  const totalPosts = posts.length;
+const Post = require("../models/posts");
+const Comment = require("../models/Comments");
 
-  const publishedPosts = posts.filter(post =>
-    post.published === true
-  ).length;
+const getStats = async (req, res) => {
+  try {
+    const totalPosts = await Post.countDocuments();
 
-  const unpublishedPosts = posts.filter(post =>
-    post.published === false
-  ).length;
+    const publishedPosts = await Post.countDocuments({
+      published: true
+    });
 
-  const totalComments = comments.length;
+    const unpublishedPosts = await Post.countDocuments({
+      published: false
+    });
 
-  res.status(200).json({
-    success: true,
-    data: {
-      totalPosts,
-      publishedPosts,
-      unpublishedPosts,
-      totalComments
-    }
-  });
+    const totalComments = await Comment.countDocuments();
+
+    res.status(200).json({
+      success: true,
+      data: {
+        totalPosts,
+        publishedPosts,
+        unpublishedPosts,
+        totalComments
+      }
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: error.message
+    });
+  }
 };
 
 const healthCheck = (req, res) => {
@@ -32,6 +40,5 @@ const healthCheck = (req, res) => {
     timestamp: new Date()
   });
 };
-
 
 module.exports = { getStats, healthCheck };

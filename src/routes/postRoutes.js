@@ -2,7 +2,14 @@
 const express = require("express");
 const router = express.Router();
 
-const { getAllPosts, togglePublish, bulkDeletePosts } = require("../controllers/postController");
+const {
+  createPost,
+  getAllPosts,
+  togglePublish,
+  bulkDeletePosts
+} = require("../controllers/postController");
+
+router.post("/", createPost);
 
 router.get("/", getAllPosts);
 
