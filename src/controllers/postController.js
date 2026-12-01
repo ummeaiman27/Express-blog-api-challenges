@@ -3,6 +3,7 @@ const posts = require("../data/posts");
 const comments = require("../data/comments");
 
 const getAllPosts = (req, res) => {
+  console.log("NEW MONGOOSE CONTROLLER HIT");
   const publishedPosts = posts.filter(post => post.published === true);
   res.status(200).json(publishedPosts);
 };

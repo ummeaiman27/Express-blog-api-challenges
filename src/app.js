@@ -11,7 +11,7 @@ const healthRoutes = require("./routes/healthRoutes");
 app.use(express.json());
 
 app.use("/api/posts", postRoutes);
-app.use("/api/posts", commentRoutes);
+
 app.use("/api/search", searchRoutes);
 app.use("/api/authors", authorRoutes);
 app.use("/api/comments", commentRoutes);
