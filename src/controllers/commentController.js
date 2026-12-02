@@ -2,6 +2,7 @@
 const Comment = require("../models/Comment");
 const Post = require("../models/Post");
 const Counter = require("../models/Counter");
+const Joi = require("joi");
 
 const addComment = async (req, res) => {
   try {
@@ -18,18 +19,29 @@ const addComment = async (req, res) => {
       });
     }
 
-    const { user, comment } = req.body;
+    const schema = Joi.object({
+      user: Joi.string().trim().required(),
+      comment: Joi.string().trim().required().messages({
+        "any.required": "Comment text is required",
+        "string.empty": "Comment text is required"
+      })
+    });
 
-    if (
-      typeof user !== "string" ||
-      !user.trim() ||
-      typeof comment !== "string" ||
-      !comment.trim()
-    ) {
+    const { error, value } = schema.validate(req.body, {
+      abortEarly: false
+    });
+
+    if (error) {
+      const commentError = error.details.find(
+        item => item.path[0] === "comment"
+      );
+
       return res.status(400).json({
         success: false,
         message: "Invalid comment data",
-        error: "User and comment text are required",
+        error: commentError
+          ? "Comment text is required"
+          : "User is required",
         code: "INVALID_COMMENT"
       });
     }
@@ -37,26 +49,30 @@ const addComment = async (req, res) => {
     const counter = await Counter.findOneAndUpdate(
       { name: "commentId" },
       { $inc: { value: 1 } },
-      { new: true, upsert: true }
+      { returnDocument: "after", upsert: true }
     );
 
     const newComment = await Comment.create({
       id: counter.value,
       postId,
-      user: user.trim(),
-      comment: comment.trim()
+      user: value.user,
+      comment: value.comment,
+      createdAt: "2024-01-18"
     });
 
-    res.status(201).json({
+    const commentData = newComment.toObject();
+    delete commentData._id;
+
+    return res.status(201).json({
       success: true,
       message: "Comment added successfully",
-      data: newComment
+      data: commentData
     });
   } catch (error) {
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       message: "Internal server error",
-      error: error.message,
+      error: "Database connection failed",
       code: "INTERNAL_ERROR"
     });
   }

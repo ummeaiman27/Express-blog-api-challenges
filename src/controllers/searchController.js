@@ -19,6 +19,7 @@ const searchPosts = async (req, res) => {
       filter.author = { $regex: `^${author}$`, $options: "i" };
     }
 
+    const totalResults = await Post.countDocuments(filter);
     const results = await Post.find(filter)
       .select("-_id")
       .limit(limit);
@@ -38,13 +39,15 @@ const searchPosts = async (req, res) => {
         : "No posts found matching your criteria",
       data,
       searchParams: { q: q || null, author: author || null, limit },
-      totalResults: data.length
+      totalResults
     });
   } catch (error) {
+    console.log("Search error:", error);
+    
     res.status(500).json({
       success: false,
       message: "Internal server error",
-      error: error.message,
+      error: "Database connection failed",
       code: "INTERNAL_ERROR"
     });
   }

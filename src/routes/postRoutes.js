@@ -1,9 +1,11 @@
 const express = require("express");
 const router = express.Router();
 const { addComment } = require("../controllers/commentController");
+const { searchPosts } = require("../controllers/searchController");
 
 const {
   getAllPosts,
+  getPostsByAuthor,
   getPostById,
   createPost,
   updatePost,
@@ -14,6 +16,8 @@ const {
 } = require("../controllers/postController");
 
 router.get("/", getAllPosts);
+router.get("/author/:author", getPostsByAuthor);
+router.get("/search", searchPosts);
 router.post("/", createPost);
 router.post("/:id/comments", addComment);
 
