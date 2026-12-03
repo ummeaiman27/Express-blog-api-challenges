@@ -2,7 +2,6 @@
 const Post = require("../models/Post");
 const Comment = require("../models/Comment");
 const Counter = require("../models/Counter");
-const Joi = require("joi");
 
 
 const getAllPosts = async (req, res) => {
@@ -66,37 +65,7 @@ const getPostById = async (req, res) => {
 };
 
 const createPost = async (req, res) => {
-  const schema = Joi.object({
-    title: Joi.string().trim().required().messages({
-      "any.required": "Title is required",
-      "string.empty": "Title is required"
-    }),
-    author: Joi.string().trim().required(),
-    content: Joi.string().trim().required().messages({
-      "any.required": "Content is required",
-      "string.empty": "Content is required"
-    }),
-    published: Joi.boolean().default(false)
-  });
-
-  const { error, value } = schema.validate(req.body, {
-    abortEarly: false
-  });
-
-  if (error) {
-    const details = error.details.map((item) => ({
-      field: item.path[0],
-      message: item.message
-    }));
-
-    return res.status(400).json({
-      success: false,
-      message: "Validation failed",
-      error: "Title and content are required",
-      code: "VALIDATION_ERROR",
-      details
-    });
-  }
+const value = req.body;
 
   try {
     const counter = await Counter.findOneAndUpdate(
@@ -144,28 +113,8 @@ const updatePost = async (req, res) => {
     });
   }
 
-  const schema = Joi.object({
-    title: Joi.string().trim(),
-    content: Joi.string().trim(),
-    published: Joi.boolean()
-  }).min(1);
-
-  const { error, value } = schema.validate(req.body, {
-    abortEarly: false
-  });
-
-  if (error) {
-    return res.status(400).json({
-      success: false,
-      message: "Validation failed",
-      error: "Invalid update data",
-      code: "VALIDATION_ERROR",
-      details: error.details.map(item => ({
-        field: item.path[0],
-        message: item.message
-      }))
-    });
-  }
+  const value = req.body;
+  
 
   try {
     const updatedPost = await Post.findOneAndUpdate(
@@ -276,80 +225,110 @@ const getPostsByAuthor = async (req, res) => {
 
 
 
-const togglePublish = (req, res) => {
-  const postId = Number(req.params.id);
-  const post = posts.find(post => post.id === postId);
 
-  if (!post) {
-    return res.status(404).json({
+const togglePublish = async (req, res) => {
+  try {
+    const postId = Number(req.params.id);
+
+    const post = await Post.findOne({ id: postId });
+
+    if (!post) {
+      return res.status(404).json({
+        success: false,
+        message: "Post not found"
+      });
+    }
+
+    const previousStatus = post.published;
+
+    post.published = !post.published;
+    post.updatedAt = new Date().toISOString().split("T")[0];
+
+    await post.save();
+
+    return res.status(200).json({
+      success: true,
+      message: "Post publication status updated",
+      data: {
+        id: post.id,
+        title: post.title,
+        author: post.author,
+        published: post.published,
+        previousStatus,
+        updatedAt: post.updatedAt
+      }
+    });
+
+  } catch (error) {
+    return res.status(500).json({
       success: false,
-      message: "Post not found"
+      message: "Internal server error",
+      error: "Database connection failed",
+      code: "INTERNAL_ERROR"
     });
   }
-
-  post.published = !post.published;
-
-  res.status(200).json({
-    success: true,
-    message: "Post publication status updated",
-    data: post
-  });
 };
 
-const bulkDeletePosts = (req, res) => {
-  const { postIds } = req.body;
 
-  if (
-    !Array.isArray(postIds) ||
-    postIds.length === 0 ||
-    postIds.some(id => !Number.isInteger(Number(id)) || Number(id) <= 0)
-  ) {
-    return res.status(400).json({
+const bulkDeletePosts = async (req, res) => {
+  try {
+    const { postIds } = req.body;
+
+    // Find posts that actually exist
+    const existingPosts = await Post.find({
+      id: { $in: postIds }
+    }).select("id");
+
+    const existingIds = existingPosts.map(post => post.id);
+
+    // Find IDs that were not found
+    const failedDeletions = postIds.filter(
+      id => !existingIds.includes(id)
+    );
+
+    if (existingIds.length === 0) {
+      return res.status(200).json({
+        success: true,
+        message: "Bulk deletion completed",
+        data: {
+          deletedPosts: 0,
+          deletedComments: 0,
+          failedDeletions,
+          summary: "No matching posts found"
+        }
+      });
+    }
+
+    // Delete posts
+    const deletedPostsResult = await Post.deleteMany({
+      id: { $in: existingIds }
+    });
+
+    // Delete comments related to those posts
+    const deletedCommentsResult = await Comment.deleteMany({
+      postId: { $in: existingIds }
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: "Bulk deletion completed",
+      data: {
+        deletedPosts: deletedPostsResult.deletedCount,
+        deletedComments: deletedCommentsResult.deletedCount,
+        failedDeletions,
+        summary: `Successfully deleted ${deletedPostsResult.deletedCount} posts and ${deletedCommentsResult.deletedCount} comments`
+      }
+    });
+
+  } catch (error) {
+    return res.status(500).json({
       success: false,
-      message: "Please provide valid post IDs"
+      message: "Internal server error",
+      error: "Database connection failed",
+      code: "INTERNAL_ERROR"
     });
   }
-
-  const idsToDelete = postIds.map(Number);
-
-  const deletedPosts = posts.filter(post =>
-    idsToDelete.includes(post.id)
-  );
-
-  if (
-    deletedPosts.length !== new Set(idsToDelete).size
-  ) {
-    return res.status(400).json({
-      success: false,
-      message: "One or more post IDs are invalid"
-    });
-  }
-
-  const deletedPostIds = deletedPosts.map(post => post.id);
-
-  const deletedComments = comments.filter(comment =>
-    deletedPostIds.includes(comment.postId)
-  );
-
-  const remainingPosts = posts.filter(post =>
-    !deletedPostIds.includes(post.id)
-  );
-
-  const remainingComments = comments.filter(comment =>
-    !deletedPostIds.includes(comment.postId)
-  );
-
-  posts.splice(0, posts.length, ...remainingPosts);
-  comments.splice(0, comments.length, ...remainingComments);
-
-  res.status(200).json({
-    success: true,
-    message: "Posts and related comments deleted successfully",
-    deletedPosts: deletedPosts.length,
-    deletedComments: deletedComments.length
-  });
 };
-
 module.exports = {
   getPostsByAuthor,
   getAllPosts,

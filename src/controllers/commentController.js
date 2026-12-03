@@ -93,13 +93,15 @@ const getAllComments = async (req, res) => {
       })
     );
 
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
-      count: commentsWithPostTitles.length,
-      data: commentsWithPostTitles
+      message: "Comments retrieved successfully",
+      data: commentsWithPostTitles,
+      count: commentsWithPostTitles.length
     });
+
   } catch (error) {
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       message: "Internal server error",
       error: error.message,
@@ -108,23 +110,21 @@ const getAllComments = async (req, res) => {
   }
 };
 
+  
+
 const updateComment = async (req, res) => {
   try {
     const commentId = Number(req.params.id);
     const { comment: updatedText } = req.body;
 
-    if (typeof updatedText !== "string" || !updatedText.trim()) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid comment data",
-        error: "Comment text is required",
-        code: "INVALID_COMMENT"
-      });
-    }
-
     const updatedComment = await Comment.findOneAndUpdate(
       { id: commentId },
-      { comment: updatedText.trim() },
+      {
+        $set: {
+          comment: updatedText,
+          updatedAt: new Date().toISOString().split("T")[0]
+        }
+      },
       { new: true, runValidators: true }
     ).select("-_id");
 
@@ -137,13 +137,14 @@ const updateComment = async (req, res) => {
       });
     }
 
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
       message: "Comment updated successfully",
       data: updatedComment
     });
+
   } catch (error) {
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       message: "Internal server error",
       error: error.message,
@@ -151,6 +152,8 @@ const updateComment = async (req, res) => {
     });
   }
 };
+
+
 
 const deleteComment = async (req, res) => {
   try {
@@ -169,12 +172,20 @@ const deleteComment = async (req, res) => {
       });
     }
 
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
-      message: "Comment deleted successfully"
+      message: "Comment deleted successfully",
+      data: {
+        deletedComment: {
+          id: deletedComment.id,
+          postId: deletedComment.postId,
+          user: deletedComment.user
+        }
+      }
     });
+
   } catch (error) {
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       message: "Internal server error",
       error: error.message,

@@ -25,6 +25,11 @@ const commentSchema = new mongoose.Schema(
     createdAt: {
       type: String,
       default: () => new Date().toISOString().split("T")[0]
+    },
+
+    updatedAt: {
+      type: String,
+      default: null
     }
   },
   { versionKey: false }
