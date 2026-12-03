@@ -9,7 +9,7 @@ const {
   bulkDeletePosts
 } = require("../controllers/postController");
 
-router.post("/", createPost);
+router.post("/",  createPost);
 
 router.get("/", getAllPosts);
 

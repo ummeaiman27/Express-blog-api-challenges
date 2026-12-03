@@ -1,26 +1,22 @@
 
 const Post = require("../models/posts");
 const Comment = require("../models/Comments");
+const postSchema = require("../validation/posts");
+const mongoose = require("mongoose");
 
 const createPost = async (req, res) => {
   try {
-    const { title, author, content, published, createdAt, tags } = req.body;
+    const { error } = postSchema.validate(req.body);
 
-    if (!title || !author || !content) {
+    if (error) {
       return res.status(400).json({
         success: false,
-        message: "Title, author and content are required"
+        message: error.details[0].message,
+        data: {}
       });
     }
 
-    const newPost = await Post.create({
-      title,
-      author,
-      content,
-      published,
-      createdAt,
-      tags
-    });
+    const newPost = await Post.create(req.body);
 
     res.status(201).json({
       success: true,
@@ -59,14 +55,24 @@ const togglePublish = async (req, res) => {
       });
     }
 
+    const previousStatus = post.published;
+
     post.published = !post.published;
     await post.save();
 
     res.status(200).json({
       success: true,
       message: "Post publication status updated",
-      data: post
+      data: {
+        id: post._id,
+        title: post.title,
+        author: post.author,
+        published: post.published,
+        previousStatus,
+        updatedAt: new Date().toISOString().split("T")[0]
+      }
     });
+
   } catch (error) {
     res.status(500).json({
       success: false,
@@ -75,37 +81,63 @@ const togglePublish = async (req, res) => {
   }
 };
 
+
+
 const bulkDeletePosts = async (req, res) => {
   try {
-    const { ids } = req.body;
+    const { postIds } = req.body;
 
-    if (!Array.isArray(ids) || ids.length === 0) {
+    if (!Array.isArray(postIds) || postIds.length === 0) {
       return res.status(400).json({
         success: false,
-        message: "Please provide an array of post IDs"
+        message: "Invalid deletion request",
+        error: "postIds must be a non-empty array of MongoDB IDs",
+        code: "INVALID_IDS"
       });
     }
 
-    const deletedPosts = await Post.find({
-      _id: { $in: ids }
+    const invalidIds = postIds.filter(
+      id => !mongoose.Types.ObjectId.isValid(id)
+    );
+
+    if (invalidIds.length > 0) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid deletion request",
+        error: "postIds must contain valid MongoDB IDs",
+        code: "INVALID_IDS"
+      });
+    }
+
+    const posts = await Post.find({
+      _id: { $in: postIds }
     });
 
-    const deletedPostIds = deletedPosts.map(post => post._id);
+    const foundIds = posts.map(post => post._id);
 
-    const deletedComments = await Comment.deleteMany({
-      postId: { $in: deletedPostIds }
+    const failedDeletions = postIds.filter(
+      id => !foundIds.some(foundId => foundId.toString() === id)
+    );
+
+    const commentResult = await Comment.deleteMany({
+      postId: { $in: foundIds }
     });
 
-    await Post.deleteMany({
-      _id: { $in: deletedPostIds }
+    const postResult = await Post.deleteMany({
+      _id: { $in: foundIds }
     });
 
     res.status(200).json({
       success: true,
-      message: "Posts and related comments deleted successfully",
-      deletedPosts: deletedPosts.length,
-      deletedComments: deletedComments.deletedCount
+      message: "Bulk deletion completed",
+      data: {
+        deletedPosts: postResult.deletedCount,
+        deletedComments: commentResult.deletedCount,
+        failedDeletions,
+        summary: `Successfully deleted ${postResult.deletedCount} posts and ${commentResult.deletedCount} comments`
+      }
     });
+
   } catch (error) {
     res.status(500).json({
       success: false,
